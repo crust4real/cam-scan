@@ -74,6 +74,30 @@ async function loadHead(){
   return (HEAD = await res.json());
 }
 
+/* ---------------- the age estimate (Cam Scan's, not Cam Plants') ----------------
+   Not a trained model and not a measurement: the scan's own fingerprint
+   compared with baked descriptions of what young, medium and old ice
+   plant look like (assets/age-words.json, tools/age-bench.js). The best
+   description in each band speaks for it. A flower close-up shows nothing
+   about the plant's size, so "closeup" means it can't tell. */
+let AGE = null;
+async function loadAge(){
+  if(AGE) return AGE;
+  const res = await fetch('assets/age-words.json');
+  if(!res.ok) throw new Error('age words missing');
+  return (AGE = await res.json());
+}
+function estimateAge(embed, baked){
+  const best = {};
+  baked.band.forEach((b, i) => {
+    const z = baked.scale * dot(embed, baked.vecs[i]);
+    if(!(b in best) || z > best[b]) best[b] = z;
+  });
+  const q = softmax(baked.bands.map(b => best[b]));
+  const ranked = baked.bands.map((b, i) => ({ band: b, score: q[i] })).sort((x, y) => y.score - x.score);
+  return { band: ranked[0].band, score: ranked[0].score, ranked };
+}
+
 let clipPromise = null, LIBRARY = null;
 function loadClip(onProgress){
   if(clipPromise) return clipPromise;
@@ -137,24 +161,32 @@ function recall(embed){
 }
 function forget(){ try{ localStorage.removeItem(MEM_KEY); }catch(e){} }
 
+/* the age estimate never stops a scan: if its file is missing, there is no estimate */
+async function ageFor(embed){
+  try{ return estimateAge(embed, await loadAge()); }catch(e){ return null; }
+}
+
 /* One scan, one answer object for the screen:
-     { kind: 'plant', cls, score, sure, taught, ranked, embed }
+     { kind: 'plant', cls, score, sure, taught, ranked, embed, age }
+       age: { band: 'young'|'medium'|'old'|'closeup', score, ranked } or null
      { kind: 'notplant', food, embed, ranked }                       */
 async function scan(dataUrl, onProgress){
   const [head, seen] = await Promise.all([loadHead(), look(dataUrl, onProgress)]);
   const ranked = scoreHead(head, seen.embed);
   const taught = recall(seen.embed);
-  if(taught) return { kind: 'plant', cls: taught.cls, score: null, sure: true, taught: taught.sim, ranked, embed: seen.embed };
+  if(taught) return { kind: 'plant', cls: taught.cls, score: null, sure: true, taught: taught.sim, ranked, embed: seen.embed,
+                      age: await ageFor(seen.embed) };
   if(seen.plant < PLANT_SURE)
     return { kind: 'notplant', looksLikeFood: seen.food > 0.5, plant: seen.plant, ranked, embed: seen.embed };
   const top = ranked[0];
-  return { kind: 'plant', cls: top.cls, score: top.score, sure: top.score >= ANSWER_SURE, taught: null, ranked, embed: seen.embed };
+  return { kind: 'plant', cls: top.cls, score: top.score, sure: top.score >= ANSWER_SURE, taught: null, ranked, embed: seen.embed,
+           age: await ageFor(seen.embed) };
 }
 
 const api = { MODEL_NAME, LIB, CLIP_MODEL, DTYPE, PROMPT, PLANT_WORDS, OTHER_WORDS,
               PLANT_SURE, ANSWER_SURE, MEM_SURE, MEM_MAX, FOOD_WORD,
               scoreHead, plantShare, softmax, packVec, unpackVec, dot,
-              loadHead, look, scan, teach, recall, forget, memory };
+              loadHead, look, scan, teach, recall, forget, memory, loadAge, estimateAge };
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 else root.PlantModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

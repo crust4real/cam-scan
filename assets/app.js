@@ -25,6 +25,9 @@ const GYPSUM = [
 ];
 const PER_SQFT = [0.2, 0.4];
 const AGES = [['young', 'Young'], ['medium', 'Medium'], ['old', 'Old']];
+/* Rough years for each band. "Under 1 year" follows from shoots growing more
+   than 1 m a year (Cal-IPC); the other two cut-offs are rough, not sourced. */
+const AGE_YEARS = { young: 'Under 1 year', medium: '1–3 years', old: '3+ years' };
 
 const PLANTS = {
   iceplant:  { name: 'Iceplant',           tag: 'Invasive',     tone: 'red' },
@@ -43,7 +46,7 @@ function show(id){
 function setMode(mode){
   S.mode = mode;
   $$('.modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
-  $('#camHint').textContent = mode === 'food' ? 'Fill the box with your food' : 'Fill the box with the plant';
+  $('#camHint').textContent = mode === 'food' ? 'Fill the box with your food' : 'Get the whole plant patch in the box';
 }
 
 /* ---------------- camera ---------------- */
@@ -99,7 +102,7 @@ function readPhoto(blob){
 /* ---------------- scanning ---------------- */
 async function runScan(dataUrl, mode){
   const token = ++S.token;
-  Object.assign(S, { photo: dataUrl, res: null, resMode: mode, age: null });
+  Object.assign(S, { photo: dataUrl, res: null, resMode: mode, age: null, ageFrom: null });
   show('story');
   renderDeck([scanningSlide(mode)]);
   const model = mode === 'plant' ? window.PlantModel : window.FoodModel;
@@ -116,6 +119,9 @@ async function runScan(dataUrl, mode){
   }
   if(token !== S.token) return;      /* a newer scan started meanwhile */
   S.res = res;
+  /* the photo's age estimate fills in the age; a close-up can't show it */
+  if(res.age && res.age.band !== 'closeup'){ S.age = res.age.band; S.ageFrom = 'photo'; }
+  else if(res.age){ S.ageFrom = 'closeup'; }
   renderResult();
 }
 function renderResult(){
@@ -209,7 +215,9 @@ function plantSlide(r){
     <p class="big">${esc(p.name)}</p>
     <p class="tag-word ${p.tone}">${esc(p.tag)}</p>
     ${r.cls === 'iceplant' ? `<p class="big">Age:</p>
-      <div class="age-row">${AGES.map(([k, l]) => `<button class="chip${S.age === k ? ' on' : ''}" type="button" data-act="age" data-age="${k}">${l}</button>`).join('')}</div>` : ''}
+      <p class="big" id="ageYears">${S.age ? AGE_YEARS[S.age] : '?'}</p>
+      <div class="age-row">${AGES.map(([k, l]) => `<button class="chip${S.age === k ? ' on' : ''}" type="button" data-act="age" data-age="${k}">${l}</button>`).join('')}</div>
+      <p class="sure" id="ageNote">${ageNote()}</p>` : ''}
     ${r.cls === 'buckwheat' ? '<p class="mid">Leave it!</p>' : ''}
     ${r.cls === 'other' ? '<p class="small">Model 1 Plants only knows iceplant and seacliff buckwheat. Try a closer photo of the leaves.</p>' : ''}
     <p class="sure">${esc(sureLine(r, window.PlantModel.MODEL_NAME))}</p>
@@ -389,10 +397,20 @@ function notFoodSlide(r){
 }
 
 /* ---------------- interactions ---------------- */
+function ageNote(){
+  if(S.ageFrom === 'you') return 'You set this';
+  if(S.ageFrom === 'photo') return 'Estimated from the photo · tap to change';
+  if(S.ageFrom === 'closeup') return 'Can\'t tell from a close-up · photograph the whole patch, or tap one';
+  return 'Tap one';
+}
 function setAge(age){
   S.age = age;
+  S.ageFrom = 'you';
   $$('[data-act=age]').forEach(b => b.classList.toggle('on', b.dataset.age === age));
   $$('#gypsum tr').forEach(tr => tr.classList.toggle('on', tr.dataset.row === age));
+  const y = $('#ageYears'), n = $('#ageNote');
+  if(y) y.textContent = AGE_YEARS[age];
+  if(n) n.textContent = ageNote();
 }
 function updateCalc(){
   const out = $('#lbs');
