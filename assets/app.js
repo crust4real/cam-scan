@@ -3,8 +3,9 @@
 
    Home → camera (food or plant) → a swipeable story of result cards in
    the mockup's style. The models live in plant-model.js (Cam Plants'
-   Model 1 Plants) and food-model.js (Cam Ai's Model 1 food half); this
-   file only draws what they say.
+   Model 1 Plants) and food-model.js (Cam Ai's Model 1 food half); the
+   optional OpenAI scan (your own key) is in openai.js. This file only
+   draws what they say, and files OpenAI's answers in Model 1's memory.
    ===================================================================== */
 'use strict';
 
@@ -28,6 +29,7 @@ const AGES = [['young', 'Young'], ['medium', 'Medium'], ['old', 'Old']];
 /* Rough years for each band. "Under 1 year" follows from shoots growing more
    than 1 m a year (Cal-IPC); the other two cut-offs are rough, not sourced. */
 const AGE_YEARS = { young: 'Under 1 year', medium: '1–3 years', old: '3+ years' };
+const AGE_WORD = { young: 'young', medium: 'medium age', old: 'old' };
 
 const PLANTS = {
   iceplant:  { name: 'Iceplant',           tag: 'Invasive',     tone: 'red' },
@@ -36,12 +38,23 @@ const PLANTS = {
 };
 const MB = { food: 52, plant: 40 };
 
-const S = { mode: 'food', photo: null, res: null, resMode: null, age: null, area: '', stream: null, token: 0 };
+const S = { mode: 'food', photo: null, res: null, resMode: null, age: null, ageFrom: null, area: '', stream: null, token: 0,
+            oai: null };   /* oai: { state: 'asking'|'done'|'error', ans, cmp, m1, m1sure, applied, err } */
+const OAI = () => window.OpenAIScan;
+const oaiOn = () => !!(OAI() && OAI().oaiEnabled());
 
 /* ---------------- screens ---------------- */
 function show(id){
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === id));
   if(id !== 'camera') stopCamera();
+  if(id === 'home') homeFine();
+  if(id === 'settings') drawSettings();
+}
+/* the home page's promise has to stay true when OpenAI is on */
+function homeFine(){
+  $('#homeFine').textContent = oaiOn()
+    ? 'Models run on your phone · OpenAI is on: plant photos also go to OpenAI'
+    : 'Runs on your phone · photos are never uploaded';
 }
 function setMode(mode){
   S.mode = mode;
@@ -102,7 +115,7 @@ function readPhoto(blob){
 /* ---------------- scanning ---------------- */
 async function runScan(dataUrl, mode){
   const token = ++S.token;
-  Object.assign(S, { photo: dataUrl, res: null, resMode: mode, age: null, ageFrom: null });
+  Object.assign(S, { photo: dataUrl, res: null, resMode: mode, age: null, ageFrom: null, oai: null });
   show('story');
   renderDeck([scanningSlide(mode)]);
   const model = mode === 'plant' ? window.PlantModel : window.FoodModel;
@@ -119,10 +132,14 @@ async function runScan(dataUrl, mode){
   }
   if(token !== S.token) return;      /* a newer scan started meanwhile */
   S.res = res;
-  /* the photo's age estimate fills in the age; a close-up can't show it */
-  if(res.age && res.age.band !== 'closeup'){ S.age = res.age.band; S.ageFrom = 'photo'; }
+  /* a remembered photo brings back its saved age; otherwise the photo's age
+     estimate fills it in, and a close-up can't show it */
+  if(res.taughtAge){ S.age = res.taughtAge; S.ageFrom = 'taught'; }
+  else if(res.age && res.age.band !== 'closeup'){ S.age = res.age.band; S.ageFrom = 'photo'; }
   else if(res.age){ S.ageFrom = 'closeup'; }
   renderResult();
+  /* a photo Model 1 already remembers needs no OpenAI call (it can still be asked) */
+  if(mode === 'plant' && !res.taught && oaiOn()) askOpenAI();
 }
 function renderResult(){
   const r = S.res;
@@ -180,7 +197,8 @@ function scanningSlide(mode){
     ${photo(S.photo)}
     <p class="status">Scanning your ${mode}…</p>
     <p class="pct" id="pct">Getting the model ready…</p>
-    <p class="note">The first ${mode} scan downloads its model (about ${MB[mode]} MB). After that it is quick and works offline. Your photo stays on this phone.</p>
+    <p class="note">The first ${mode} scan downloads its model (about ${MB[mode]} MB). After that it is quick and works offline.
+      ${mode === 'plant' && oaiOn() ? 'Scan with OpenAI is on, so this photo is also sent to OpenAI with your key.' : 'Your photo stays on this phone.'}</p>
   </div>`;
 }
 function errorSlide(e){
@@ -197,7 +215,8 @@ function errorSlide(e){
 /* ---------- plants ---------- */
 function sureLine(r, modelName){
   if(r.corrected) return 'Got it — I\'ll remember this photo';
-  if(r.taught) return `You taught me this one (${pct(r.taught)} alike)`;
+  if(r.oaiTaught) return (r.oaiChanged ? 'OpenAI\'s answer' : 'Model 1 and OpenAI agree') + ' · Model 1 will remember this photo';
+  if(r.taught) return `${r.taughtBy === 'openai' ? 'OpenAI' : 'You'} taught me this one (${pct(r.taught)} alike)`;
   if(r.sure) return `${modelName} · ${Math.min(99, Math.round(100 * r.score))}% sure`;
   return `Not sure · my best guess, ${pct(r.score)}`;
 }
@@ -220,7 +239,8 @@ function plantSlide(r){
       <p class="sure" id="ageNote">${ageNote()}</p>` : ''}
     ${r.cls === 'buckwheat' ? '<p class="mid">Leave it!</p>' : ''}
     ${r.cls === 'other' ? '<p class="small">Model 1 Plants only knows iceplant and seacliff buckwheat. Try a closer photo of the leaves.</p>' : ''}
-    <p class="sure">${esc(sureLine(r, window.PlantModel.MODEL_NAME))}</p>
+    <p class="sure" id="sureLine">${esc(sureLine(r, window.PlantModel.MODEL_NAME))}</p>
+    ${oaiBox()}
     <div class="teach">
       <button class="link-btn small" type="button" data-act="wrong">Wrong?</button>
       <div class="wrong" hidden>${plantTeach('Tap what it really is:')}</div>
@@ -292,9 +312,104 @@ function notPlantSlide(r){
       ? `<p class="mid">Looks like <span class="green">food!</span></p>
          <div class="done-row"><button class="chip solid" type="button" data-act="switch" data-mode="food">Scan it as food</button></div>`
       : '<p class="small">Get closer, so the plant fills most of the photo.</p>'}
+    ${oaiBox()}
     <div class="teach">${plantTeach('Or is it one of these?')}</div>
     ${doneRow()}
   </div>`;
+}
+
+/* ---------- OpenAI's answer (plant mode, optional) ---------- */
+const OAI_TEACHABLE = ['iceplant', 'buckwheat', 'other'];
+function oaiBox(){ return `<div class="oai" id="oaiBox">${oaiInner()}</div>`; }
+function oaiInner(){
+  const o = S.oai;
+  if(!OAI()) return '';
+  if(!o) return `<button class="link-btn small" type="button" data-act="${oaiOn() ? 'ask-oai' : 'settings'}">Ask OpenAI</button>`;
+  if(o.state === 'asking') return '<p class="oai-line pulse">Asking OpenAI…</p>';
+  if(o.state === 'error') return `<p class="oai-line">OpenAI: ${esc(o.err)}</p>
+    <p><button class="link-btn small" type="button" data-act="ask-oai">Try again</button>
+       <button class="link-btn small" type="button" data-act="settings">Settings</button></p>`;
+  const a = o.ans, c = o.cmp;
+  const tone = c.agree === null ? '' : c.plantDiffers ? 'meh' : 'good';
+  const m1 = o.m1 === 'notplant' ? 'not a plant' : PLANTS[o.m1].name;
+  const canUse = !o.applied && OAI_TEACHABLE.includes(a.cls) && (c.plantDiffers || c.ageDiffers || c.ageNew || !o.m1sure);
+  return `<div class="oai-card ${tone}">
+    <p class="oai-head">OpenAI says</p>
+    <p class="oai-answer">${esc(a.label)}${a.age ? ' · ' + AGE_WORD[a.age] : ''}</p>
+    <p class="oai-line">${pct(a.confidence)} sure · ${esc(c.text)}${c.plantDiffers ? ` (Model 1: ${esc(m1)})` : ''}</p>
+    ${a.evidence ? `<p class="oai-why">${esc(a.evidence)}</p>` : ''}
+    ${o.applied ? `<p class="oai-line">${o.applied === 'auto' ? 'Taught to Model 1 automatically' : 'Taught to Model 1'} — next time it answers this photo itself</p>`
+      : canUse ? '<button class="chip solid" type="button" data-act="use-oai">Use OpenAI\'s answer</button>' : ''}
+    <p class="oai-fine">${esc(a.model || 'OpenAI')} · its accuracy on these plants isn't measured</p>
+  </div>`;
+}
+function drawOai(){ const b = $('#oaiBox'); if(b) b.innerHTML = oaiInner(); }
+async function askOpenAI(){
+  if(!OAI() || !S.photo || !S.res || S.resMode !== 'plant') return;
+  const token = S.token;
+  S.oai = { state: 'asking' };
+  drawOai();
+  let ans;
+  try{ ans = await OAI().oaiReview(S.photo); }
+  catch(e){
+    if(token === S.token){ S.oai = { state: 'error', err: e.message }; drawOai(); }
+    return;
+  }
+  if(token !== S.token) return;      /* a newer scan started meanwhile */
+  const r = S.res;
+  const m1 = r.kind === 'notplant' ? 'notplant' : r.cls, m1sure = r.kind === 'plant' && !!r.sure;
+  const cmp = OAI().oaiCompare(m1, ans, S.age);
+  S.oai = { state: 'done', ans, cmp, m1, m1sure };
+  if(OAI().oaiShouldTeach({ teach: OAI().oaiTeaches(), oai: ans, m1, m1sure, corrected: !!r.corrected,
+                            cmp, ageFromPerson: S.ageFrom === 'you' })) return useOpenAI('auto');
+  drawOai();
+}
+/* Show OpenAI's answer and file it in Model 1's memory (plant + age). */
+function useOpenAI(how){
+  const o = S.oai;
+  if(!o || !o.ans || !S.res || !OAI_TEACHABLE.includes(o.ans.cls)) return;
+  const a = o.ans, changed = S.res.kind !== 'plant' || S.res.cls !== a.cls;
+  if(a.cls === 'iceplant' && a.age && S.ageFrom !== 'you'){ S.age = a.age; S.ageFrom = 'openai'; }
+  window.PlantModel.teach(S.res.embed, a.cls, { age: a.cls === 'iceplant' ? S.age : null, by: 'openai' });
+  S.res = { ...S.res, kind: 'plant', cls: a.cls, sure: true, corrected: false, oaiTaught: true,
+            oaiChanged: changed || !!S.res.oaiChanged };
+  o.applied = how;
+  if(changed) return renderResult();
+  drawAge(); drawOai();
+  const sl = $('#sureLine'); if(sl) sl.textContent = sureLine(S.res, window.PlantModel.MODEL_NAME);
+}
+
+/* ---------------- settings: Scan with OpenAI ---------------- */
+function drawSettings(msg){
+  const O = OAI(); if(!O) return;
+  const has = !!O.oaiGet('key');
+  $('#oaiKey').value = '';
+  $('#oaiKey').placeholder = has ? 'Key saved — paste a new one to replace it' : 'sk-…';
+  $('#oaiModel').value = O.oaiGet('model') || O.OAI_DEFAULT_MODEL;
+  $('#oaiOn').checked = !!O.oaiGet('on');
+  $('#oaiTeach').checked = O.oaiTeaches();
+  $('#oaiRemember').checked = has && O.oaiRemembered();
+  $('#oaiStatus').textContent = msg || (O.oaiEnabled() ? 'On: plant photos also go to OpenAI.'
+    : has ? 'Key saved, but scanning with OpenAI is off.' : 'Off. Nothing is sent to OpenAI.');
+}
+/* returns false when there is nothing to save */
+function saveSettings(){
+  const O = OAI(), k = $('#oaiKey').value.trim() || O.oaiGet('key');
+  if($('#oaiOn').checked && !k){ $('#oaiStatus').textContent = 'Paste your API key first.'; return false; }
+  O.oaiSave(k, $('#oaiModel').value.trim(), $('#oaiOn').checked, $('#oaiRemember').checked, $('#oaiTeach').checked);
+  return true;
+}
+async function testKey(){
+  const O = OAI();
+  if(!($('#oaiKey').value.trim() || O.oaiGet('key'))){ $('#oaiStatus').textContent = 'Paste your API key first.'; return; }
+  if(!saveSettings()) return;
+  drawSettings('Testing with a tiny green square (not a photo)…');
+  let msg;
+  try{
+    const r = await O.oaiReview(O.oaiTestImage());
+    msg = `Works: ${r.model || 'OpenAI'} answered "${r.label}".` + (O.oaiEnabled() ? '' : ' Tick "Scan plants with OpenAI" and Save to use it.');
+  }catch(e){ msg = 'Test failed: ' + e.message; }
+  drawSettings(msg);
 }
 
 /* ---------- food ---------- */
@@ -399,6 +514,8 @@ function notFoodSlide(r){
 /* ---------------- interactions ---------------- */
 function ageNote(){
   if(S.ageFrom === 'you') return 'You set this';
+  if(S.ageFrom === 'openai') return 'From OpenAI · tap to change';
+  if(S.ageFrom === 'taught') return 'Remembered for this photo · tap to change';
   if(S.ageFrom === 'photo') return 'Estimated from the photo · tap to change';
   if(S.ageFrom === 'closeup') return 'Can\'t tell from a close-up · photograph the whole patch, or tap one';
   return 'Tap one';
@@ -406,10 +523,17 @@ function ageNote(){
 function setAge(age){
   S.age = age;
   S.ageFrom = 'you';
-  $$('[data-act=age]').forEach(b => b.classList.toggle('on', b.dataset.age === age));
-  $$('#gypsum tr').forEach(tr => tr.classList.toggle('on', tr.dataset.row === age));
+  drawAge();
+  /* a photo already in Model 1's memory keeps the age you set */
+  const r = S.res;
+  if(r && r.kind === 'plant' && r.cls === 'iceplant' && (r.taught || r.corrected || r.oaiTaught))
+    window.PlantModel.teach(r.embed, 'iceplant', { age });
+}
+function drawAge(){
+  $$('[data-act=age]').forEach(b => b.classList.toggle('on', b.dataset.age === S.age));
+  $$('#gypsum tr').forEach(tr => tr.classList.toggle('on', tr.dataset.row === S.age));
   const y = $('#ageYears'), n = $('#ageNote');
-  if(y) y.textContent = AGE_YEARS[age];
+  if(y) y.textContent = S.age ? AGE_YEARS[S.age] : '?';
   if(n) n.textContent = ageNote();
 }
 function updateCalc(){
@@ -422,8 +546,8 @@ function updateCalc(){
 }
 function teachPlant(cls){
   if(!S.res) return;
-  window.PlantModel.teach(S.res.embed, cls);
-  S.res = { ...S.res, kind: 'plant', cls, score: null, sure: true, taught: null, corrected: true };
+  window.PlantModel.teach(S.res.embed, cls, { age: cls === 'iceplant' && S.ageFrom === 'you' ? S.age : null });
+  S.res = { ...S.res, kind: 'plant', cls, score: null, sure: true, taught: null, oaiTaught: false, corrected: true };
   renderResult();
 }
 function pickFood(i){
@@ -460,6 +584,9 @@ const ACTS = {
   age: b => setAge(b.dataset.age),
   wrong: b => { const w = b.parentElement.querySelector('.wrong'); if(w) w.hidden = !w.hidden; },
   'teach-plant': b => teachPlant(b.dataset.cls),
+  settings: () => show('settings'),
+  'ask-oai': () => askOpenAI(),
+  'use-oai': () => useOpenAI('you'),
   'pick-food': b => pickFood(+b.dataset.i)
 };
 
@@ -492,6 +619,13 @@ function wire(){
     if(e.key === 'Escape') show('home');
   });
   $$('[data-art]').forEach(el => el.innerHTML = window.ART[el.dataset.art]);
+  $('#oaiForm').addEventListener('submit', e => {
+    e.preventDefault();
+    if(saveSettings()) drawSettings(OAI().oaiEnabled() ? 'Saved. Plant photos now also go to OpenAI.' : 'Saved.');
+  });
+  $('#oaiTest').addEventListener('click', testKey);
+  $('#oaiForget').addEventListener('click', () => { OAI().oaiForget(); drawSettings('Key forgotten. Nothing is sent to OpenAI.'); });
+  homeFine();
   /* the food list for "type it", sorted by name */
   window.FoodModel.loadData().then(d => {
     window.FOODS_ALL = d.foods.map((f, i) => ({ i, name: f.name })).sort((a, b) => a.name.localeCompare(b.name));

@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="assets/app.css">
 <script src="assets/plant-model.js" defer></script>
 <script src="assets/food-model.js" defer></script>
+<script src="assets/openai.js" defer></script>
 <script src="assets/art.js" defer></script>
 <script src="assets/app.js" defer></script>
 </head>
@@ -39,9 +40,10 @@
     </div>
     <div class="home-links">
       <button class="link-btn" type="button" data-act="sample">Try a sample plant</button>
+      <button class="link-btn" type="button" data-act="settings">Scan with OpenAI</button>
       <button class="link-btn" type="button" data-act="about">How it works</button>
     </div>
-    <p class="fine">Runs on your phone &middot; photos are never uploaded</p>
+    <p class="fine" id="homeFine">Runs on your phone &middot; photos are never uploaded</p>
   </section>
 
   <!-- CAMERA -->
@@ -116,11 +118,15 @@
         most old mats medium (only 2 of 6 right) and can't judge flower close-ups. The years shown are rough. Tap to change
         the age — it sets the gypsum amount.</p>
       <h2>Teach it</h2>
-      <p>If a scan is wrong, tap the right answer. It remembers that photo on this phone and answers the same next time.</p>
+      <p>If a scan is wrong, tap the right answer. It remembers that photo on this phone and answers the same next time.
+        For ice plant it remembers the age too.</p>
+      <p><b>OpenAI can teach it as well</b> (optional, your own API key):
+        <button class="link-btn small" type="button" data-act="settings">Scan with OpenAI</button></p>
       <p><button class="link-btn small" type="button" data-act="forget">Forget what I taught it</button> <span id="memNote" class="fine"></span></p>
       <h2>Private</h2>
-      <p>Both models run in your browser. Your photos never leave your phone. The first scan of each kind downloads its
-        model from public servers (Hugging Face and jsDelivr); after that it works offline.</p>
+      <p>Both models run in your browser. Your photos never leave your phone, unless you turn on
+        <b>Scan with OpenAI</b>: then each plant photo is also sent to OpenAI with your key. The first scan of each kind
+        downloads its model from public servers (Hugging Face and jsDelivr); after that it works offline.</p>
       <h2>Sources</h2>
       <ul class="sources">
         <li><a href="https://www.cal-ipc.org/plants/paf/carpobrotus-edulis-plant-assessment-form/" target="_blank" rel="noopener">Cal-IPC — <i>Carpobrotus edulis</i> assessment</a> (ice plant is invasive, rated High; shoots grow over 1 m a year)</li>
@@ -131,6 +137,55 @@
         <li>Removal steps and gypsum amounts: the Cam Scan guide. Ask the people who look after the land before removing plants on protected sites.</li>
         <li>Photos: seacliff buckwheat, <a href="https://www.inaturalist.org/observations/127298516" target="_blank" rel="noopener">iNaturalist 127298516</a>, and sample ice plant, <a href="https://www.inaturalist.org/observations/97602626" target="_blank" rel="noopener">iNaturalist 97602626</a> — both CC0 (no rights reserved).</li>
         <li>Font: Bebas Neue (SIL Open Font License).</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- SCAN WITH OPENAI (settings) -->
+  <section class="screen" id="settings" aria-label="Scan with OpenAI">
+    <div class="story-top">
+      <button class="icon-btn" type="button" data-act="home" aria-label="Back">&times;</button>
+      <span class="top-title">Scan with OpenAI</span>
+      <span class="icon-btn ghost"></span>
+    </div>
+    <div class="about settings">
+      <p>Model 1 Plants still scans every plant photo on your phone. Turn this on and the same photo is also sent to an
+        OpenAI vision model, which answers <span class="red">ice plant</span>, <span class="green">seacliff buckwheat</span>
+        or something else, and how old the ice plant looks.</p>
+      <p><b>It teaches Model 1.</b> When OpenAI is at least 80% sure and Model 1 got it wrong or was only guessing,
+        Cam Scan shows OpenAI's answer and files the photo in Model 1's memory on this phone. A photo that close next time
+        is answered by Model 1 itself, with no OpenAI call. Model 1 isn't retrained: only photos very like a taught one
+        are affected, and <i>Forget what I taught it</i> (in How it works) undoes it all.</p>
+
+      <form class="oai-form" id="oaiForm" autocomplete="off">
+        <label class="field">Your OpenAI API key
+          <input type="password" id="oaiKey" autocomplete="off" spellcheck="false" placeholder="sk-…"></label>
+        <label class="field">Model
+          <input type="text" id="oaiModel" spellcheck="false" autocapitalize="off"></label>
+        <label class="check"><input type="checkbox" id="oaiOn"> Scan plants with OpenAI</label>
+        <label class="check"><input type="checkbox" id="oaiTeach" checked> Let OpenAI teach Model 1</label>
+        <label class="check"><input type="checkbox" id="oaiRemember"> Remember my key on this device</label>
+        <div class="done-row">
+          <button class="chip solid" type="submit">Save</button>
+          <button class="chip" type="button" id="oaiTest">Test key</button>
+          <button class="chip bad" type="button" id="oaiForget">Forget key</button>
+        </div>
+        <p class="oai-status" id="oaiStatus" aria-live="polite"></p>
+      </form>
+
+      <h2>Before you paste a key</h2>
+      <ul>
+        <li><b>Your OpenAI account pays</b> for every plant scan while this is on. Make a key at
+          <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a>;
+          a project key with a low spending limit is safest.</li>
+        <li>The key stays in this browser, for this tab only unless you tick <i>Remember</i>. It is sent only to
+          api.openai.com, straight from your phone. Cam Scan has no server and never sees it.</li>
+        <li>Anyone using this browser, or any script running on this page, could read a saved key.</li>
+        <li>Requests set <code>store: false</code>, so OpenAI doesn't keep the answer for later retrieval; OpenAI's own
+          <a href="https://platform.openai.com/docs/guides/your-data" target="_blank" rel="noopener">API data rules</a> still apply.</li>
+        <li><i>Test key</i> sends a 16-pixel green square, not a photo.</li>
+        <li>Cam Scan hasn't measured how often OpenAI is right about these plants. It can be wrong, and when it teaches
+          Model 1 a wrong answer, Model 1 repeats it for that photo until you correct it.</li>
       </ul>
     </div>
   </section>

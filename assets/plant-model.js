@@ -142,10 +142,16 @@ function unpackVec(s){
 function memory(){
   try{ return JSON.parse(localStorage.getItem(MEM_KEY) || '[]'); }catch(e){ return []; }
 }
-function teach(embed, cls){
+/* extra (Cam Scan): { age, by } — the ice plant's age band, and who taught
+   it ('you' or 'openai'), so a recalled photo brings its age back too */
+const MEM_AGES = ['young', 'medium', 'old'];
+function teach(embed, cls, extra){
   const v = packVec(embed);
   const mem = memory().filter(m => m.v !== v);
-  mem.push({ cls, v, at: Date.now() });
+  const e = { cls, v, at: Date.now() };
+  if(extra && cls === 'iceplant' && MEM_AGES.includes(extra.age)) e.age = extra.age;
+  if(extra && extra.by === 'openai') e.by = 'openai';
+  mem.push(e);
   while(mem.length > MEM_MAX) mem.shift();
   try{ localStorage.setItem(MEM_KEY, JSON.stringify(mem)); }catch(e){}
 }
@@ -155,7 +161,7 @@ function recall(embed){
     const v = unpackVec(m.v);
     if(!v) continue;
     const sim = dot(v, embed);
-    if(!best || sim > best.sim) best = { cls: m.cls, sim };
+    if(!best || sim > best.sim) best = { cls: m.cls, sim, age: m.age || null, by: m.by || 'you' };
   }
   return best && best.sim >= MEM_SURE ? best : null;
 }
@@ -167,15 +173,16 @@ async function ageFor(embed){
 }
 
 /* One scan, one answer object for the screen:
-     { kind: 'plant', cls, score, sure, taught, ranked, embed, age }
+     { kind: 'plant', cls, score, sure, taught, taughtBy, taughtAge, ranked, embed, age }
+       taught: likeness to a remembered photo; taughtBy 'you'|'openai'; taughtAge its saved age
        age: { band: 'young'|'medium'|'old'|'closeup', score, ranked } or null
      { kind: 'notplant', food, embed, ranked }                       */
 async function scan(dataUrl, onProgress){
   const [head, seen] = await Promise.all([loadHead(), look(dataUrl, onProgress)]);
   const ranked = scoreHead(head, seen.embed);
   const taught = recall(seen.embed);
-  if(taught) return { kind: 'plant', cls: taught.cls, score: null, sure: true, taught: taught.sim, ranked, embed: seen.embed,
-                      age: await ageFor(seen.embed) };
+  if(taught) return { kind: 'plant', cls: taught.cls, score: null, sure: true, taught: taught.sim, taughtBy: taught.by,
+                      taughtAge: taught.age, ranked, embed: seen.embed, age: await ageFor(seen.embed) };
   if(seen.plant < PLANT_SURE)
     return { kind: 'notplant', looksLikeFood: seen.food > 0.5, plant: seen.plant, ranked, embed: seen.embed };
   const top = ranked[0];
