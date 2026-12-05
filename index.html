@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cam Scan — scan your food, scan the plants</title>
+<meta name="description" content="Point your phone at your food or at a coastal plant. Cam Scan names the food and how healthy it is, or tells invasive ice plant from native seacliff buckwheat and shows you how to swap one for the other. Runs on your device.">
+<meta name="theme-color" content="#757575">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap">
+<link rel="stylesheet" href="assets/app.css">
+<script src="assets/plant-model.js" defer></script>
+<script src="assets/food-model.js" defer></script>
+<script src="assets/art.js" defer></script>
+<script src="assets/app.js" defer></script>
+</head>
+<body>
+<div class="phone">
+
+  <!-- HOME -->
+  <section class="screen active" id="home" aria-label="Home">
+    <div class="home-top">
+      <h1 class="logo">Cam <span>Scan</span></h1>
+      <p class="tag">Scan your food.<br>Scan the plants.</p>
+    </div>
+    <div class="tiles">
+      <button class="tile" type="button" data-act="scan" data-mode="food">
+        <span class="tile-art" data-art="plate"></span>
+        <span class="tile-word">Scan<br>food</span>
+      </button>
+      <button class="tile" type="button" data-act="scan" data-mode="plant">
+        <span class="tile-art" data-art="flower"></span>
+        <span class="tile-word">Scan<br>plant</span>
+      </button>
+    </div>
+    <div class="home-links">
+      <button class="link-btn" type="button" data-act="sample">Try a sample plant</button>
+      <button class="link-btn" type="button" data-act="about">How it works</button>
+    </div>
+    <p class="fine">Runs on your phone &middot; photos are never uploaded</p>
+  </section>
+
+  <!-- CAMERA -->
+  <section class="screen" id="camera" aria-label="Camera">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="cam-shade"></div>
+    <div class="cam-top">
+      <button class="icon-btn" type="button" data-act="home" aria-label="Close">&times;</button>
+      <div class="modes" role="tablist" aria-label="What to scan">
+        <button type="button" role="tab" data-act="mode" data-mode="food">Food</button>
+        <button type="button" role="tab" data-act="mode" data-mode="plant">Plant</button>
+      </div>
+      <span class="icon-btn ghost"></span>
+    </div>
+    <div class="cam-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p class="cam-hint" id="camHint">Fill the box with your food</p>
+    <div class="cam-none" id="camNone" hidden>
+      <p>No camera here.</p>
+      <p class="fine">Upload a photo instead.</p>
+    </div>
+    <div class="cam-bottom">
+      <label class="icon-btn" for="file" aria-label="Upload a photo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z M4 15l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="15.5" cy="9" r="1.6" fill="currentColor"/></svg>
+      </label>
+      <button class="shutter" type="button" data-act="shoot" aria-label="Scan"></button>
+      <span class="icon-btn ghost"></span>
+    </div>
+    <input type="file" id="file" accept="image/*" hidden>
+  </section>
+
+  <!-- RESULT STORY -->
+  <section class="screen" id="story" aria-label="Result">
+    <div class="story-top">
+      <button class="icon-btn" type="button" data-act="home" aria-label="Home">&times;</button>
+      <div class="dots" id="dots"></div>
+      <span class="icon-btn ghost"></span>
+    </div>
+    <div class="deck" id="deck" aria-live="polite"></div>
+    <div class="story-nav">
+      <button class="nav-btn" type="button" data-act="prev" id="prevBtn">&lsaquo; Back</button>
+      <button class="nav-btn primary" type="button" data-act="next" id="nextBtn">Next &rsaquo;</button>
+    </div>
+  </section>
+
+  <!-- ABOUT -->
+  <section class="screen" id="about" aria-label="How it works">
+    <div class="story-top">
+      <button class="icon-btn" type="button" data-act="home" aria-label="Back">&times;</button>
+      <span class="top-title">How it works</span>
+      <span class="icon-btn ghost"></span>
+    </div>
+    <div class="about">
+      <h2>Food</h2>
+      <p><b>Model 1</b> from Cam Ai, on your phone: SigLIP's picture model (about 52&nbsp;MB, downloaded once)
+        compared against 316 food names. It says a name plainly only when it is clearly ahead of the next one,
+        and marks a close call as a guess. On Cam Ai's 380 test photos it named 72% right before those checks.</p>
+      <p>Cam Scan adds a check for photos that aren't food. On the same 380 food photos it wrongly said
+        "not food" for 26 (6.8%), mostly raw greens; on 160 plant and animal photos from Cam Plants it let 5 through.
+        When it says "not food" you can still pick the food yourself.</p>
+      <p>Calories and nutrients are from USDA FoodData Central, per the serving shown. The health score out of 10
+        is Cam Ai's: it weighs processing, sugar, saturated fat, sodium, fiber, protein and calories.
+        Allergens are checked only for foods marked as checked — otherwise read the label.</p>
+      <h2>Plants</h2>
+      <p><b>Model 1 Plants</b> from Cam Plants, unchanged: TinyCLIP (about 40&nbsp;MB) plus a small trained layer that
+        tells <span class="red">ice plant</span> from <span class="green">seacliff buckwheat</span> or some other plant.
+        <span id="plantAcc">Right on 85.5% of 441 test photos from photographers it never saw.</span>
+        It is weakest on other buckwheats, which look a lot alike.</p>
+      <p>It can't tell how old a plant is from a photo, so you pick the age — that sets the gypsum amount.</p>
+      <h2>Teach it</h2>
+      <p>If a scan is wrong, tap the right answer. It remembers that photo on this phone and answers the same next time.</p>
+      <p><button class="link-btn small" type="button" data-act="forget">Forget what I taught it</button> <span id="memNote" class="fine"></span></p>
+      <h2>Private</h2>
+      <p>Both models run in your browser. Your photos never leave your phone. The first scan of each kind downloads its
+        model from public servers (Hugging Face and jsDelivr); after that it works offline.</p>
+      <h2>Sources</h2>
+      <ul class="sources">
+        <li><a href="https://www.cal-ipc.org/plants/paf/carpobrotus-edulis-plant-assessment-form/" target="_blank" rel="noopener">Cal-IPC — <i>Carpobrotus edulis</i> assessment</a> (ice plant is invasive, rated High)</li>
+        <li><a href="https://essig.berkeley.edu/endangered/endangered_euphally" target="_blank" rel="noopener">Essig Museum, UC Berkeley — El Segundo blue butterfly</a> (lives on seacliff buckwheat)</li>
+        <li><a href="https://landtrustalliance.org/blog/california-community-teams-up-with-land-trust-to-save-endangered-butterfly" target="_blank" rel="noopener">Land Trust Alliance — removing ice plant and planting buckwheat</a></li>
+        <li><a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">USDA FoodData Central</a> (nutrition)</li>
+        <li>Removal steps and gypsum amounts: the Cam Scan guide. Ask the people who look after the land before removing plants on protected sites.</li>
+        <li>Photos: seacliff buckwheat, <a href="https://www.inaturalist.org/observations/127298516" target="_blank" rel="noopener">iNaturalist 127298516</a>, and sample ice plant, <a href="https://www.inaturalist.org/observations/97602626" target="_blank" rel="noopener">iNaturalist 97602626</a> — both CC0 (no rights reserved).</li>
+        <li>Font: Bebas Neue (SIL Open Font License).</li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>
