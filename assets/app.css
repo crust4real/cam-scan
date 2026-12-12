@@ -49,6 +49,8 @@ a{ color:inherit; }
 .logo span{ color:var(--green); }
 .tag{ font-size:30px; line-height:1.05; margin:10px 0 0; }
 .tiles{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.tiles.one{ grid-template-columns:1fr; width:78%; margin:0 auto; }
+.tiles.one .tile-art{ height:150px; }
 .tile{
   background:#fff; color:#222; border-radius:20px; padding:18px 10px 14px; display:flex; flex-direction:column;
   align-items:center; gap:6px; box-shadow:0 6px 0 rgba(0,0,0,.25); transition:transform .12s;
@@ -70,9 +72,6 @@ a{ color:inherit; }
 .cam-top,.cam-bottom{ position:relative; display:flex; justify-content:space-between; align-items:center; padding:14px 16px; z-index:2; }
 .cam-top{ padding-top:calc(14px + env(safe-area-inset-top)); }
 .cam-bottom{ margin-top:auto; padding-bottom:calc(26px + env(safe-area-inset-bottom)); }
-.modes{ display:flex; background:rgba(0,0,0,.45); border-radius:999px; padding:4px; }
-.modes button{ font-size:24px; padding:6px 20px 3px; border-radius:999px; text-transform:uppercase; }
-.modes button.on{ background:#fff; color:#333; }
 .cam-frame{ position:absolute; left:12%; right:12%; top:24%; aspect-ratio:1; z-index:1; pointer-events:none; }
 .cam-frame i{ position:absolute; width:46px; height:46px; border:6px solid #fff; }
 .cam-frame i:nth-child(1){ top:0; left:0; border-right:0; border-bottom:0; border-radius:16px 0 0 0; }
@@ -207,15 +206,6 @@ a{ color:inherit; }
 .on .art.butterfly{ animation:flutter 1.6s ease-in-out infinite alternate; }
 @keyframes flutter{ from{ transform:translateY(0) rotate(-4deg); } to{ transform:translateY(-14px) rotate(4deg); } }
 
-/* food */
-.nutri td:last-child{ text-align:right; padding-right:12px; }
-.score{ font-size:44px; margin-top:12px; }
-.list{ list-style:none; margin:4px 0 0; padding:0; font-size:28px; line-height:1.2; }
-.list li{ margin:2px 0; }
-.pair{ width:100%; display:grid; gap:14px; margin-top:6px; }
-.box{ border:4px solid #fff; border-radius:16px; padding:10px 12px 8px; }
-.box.good{ border-color:var(--green); } .box.bad{ border-color:var(--red); } .box.meh{ border-color:var(--yellow); }
-.box h3{ font-size:34px; margin:0; font-weight:400; }
 .done-row{ display:flex; gap:12px; justify-content:center; margin-top:22px; flex-wrap:wrap; }
 .done-row .chip{ font-size:28px; }
 

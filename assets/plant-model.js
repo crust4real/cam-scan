@@ -36,7 +36,7 @@ const MEM_SURE = 0.85;      /* same gate as Model 1's corrections memory */
 const MEM_MAX = 100;
 const LOAD_BUDGET = 90000;  /* first visit downloads ~40 MB; give it time */
 /* where "a plate of food" sits in the list above: when the plant check
-   says no and this word took most of the score, Cam Scan offers food mode */
+   says no and this word took most of the score, Cam Scan says it looks like food */
 const FOOD_WORD = PLANT_WORDS.length + OTHER_WORDS.indexOf('a plate of food');
 
 const softmax = z => {

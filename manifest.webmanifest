@@ -1,14 +1,14 @@
 {
-  "name": "Cam Scan — scan your food, scan the plants",
+  "name": "Cam Scan — scan the plants",
   "short_name": "Cam Scan",
-  "description": "Scan your food for calories and a health score, or scan a coastal plant to tell invasive ice plant from native seacliff buckwheat. Runs on your device.",
+  "description": "Scan a coastal plant to tell invasive ice plant from native seacliff buckwheat, and see how old the ice plant is. Runs on your device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#777777",
   "theme_color": "#777777",
-  "categories": ["food", "health", "education", "nature"],
+  "categories": ["education", "nature"],
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

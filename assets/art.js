@@ -72,16 +72,6 @@ window.ART = {
     <path d="M30 160 L96 166" stroke="#5a3aa0" stroke-width="2.5" stroke-linecap="round"/>
   </svg>`,
 
-  plate: `<svg viewBox="0 0 140 120" aria-hidden="true">
-    <ellipse cx="70" cy="68" rx="58" ry="40" fill="#fff"/>
-    <ellipse cx="70" cy="68" rx="42" ry="28" fill="#eceff1"/>
-    <circle cx="56" cy="60" r="14" fill="#e94b3c"/><circle cx="52" cy="56" r="4" fill="#ff8a7a"/>
-    <path d="M70 58 C80 46 96 48 98 60 C100 72 84 82 72 74 Z" fill="#7cc04b"/>
-    <path d="M58 80 L86 80 L80 90 L62 90 Z" fill="#f2c14e"/>
-    <path d="M8 20 L8 46 M2 20 L2 36 Q2 46 8 46 Q14 46 14 36 L14 20 M8 46 L8 104" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>
-    <path d="M132 20 C124 30 124 50 132 56 L132 104" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>
-  </svg>`,
-
   butterfly: `<svg viewBox="0 0 120 90" aria-hidden="true">
     <path d="M60 46 C40 10 10 8 8 26 C6 42 30 50 58 48 Z" fill="#5b8fe6"/>
     <path d="M60 46 C80 10 110 8 112 26 C114 42 90 50 62 48 Z" fill="#5b8fe6"/>

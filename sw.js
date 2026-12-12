@@ -2,7 +2,7 @@
    fallback, so a fresh deploy always wins and the app still opens with no
    signal. The two models (from Hugging Face) are cached by transformers.js
    in its own browser cache, not here. */
-const CACHE = 'cam-scan-v3';
+const CACHE = 'cam-scan-v4';
 const SHELL = [
   './',
   'index.html',
@@ -11,14 +11,8 @@ const SHELL = [
   'assets/art.js',
   'assets/openai.js',
   'assets/plant-model.js',
-  'assets/food-model.js',
   'assets/plant-head.json',
   'assets/age-words.json',
-  'assets/foods.json',
-  'assets/model1-words.json',
-  'assets/model1-words.bin',
-  'assets/notfood-words.json',
-  'assets/notfood-words.bin',
   'assets/img/buckwheat-60-days.jpg',
   'assets/img/sample-iceplant.jpg',
   'assets/icon.svg',

@@ -1,10 +1,9 @@
 /* =====================================================================
    Cam Scan — the screens.
 
-   Home → camera (food or plant) → a swipeable story of result cards in
-   the mockup's style. The models live in plant-model.js (Cam Plants'
-   Model 1 Plants) and food-model.js (Cam Ai's Model 1 food half); the
-   optional OpenAI scan (your own key) is in openai.js. This file only
+   Home → camera → a swipeable story of result cards in the mockup's
+   style. The model lives in plant-model.js (Cam Plants' Model 1 Plants);
+   the optional OpenAI scan (your own key) is in openai.js. This file only
    draws what they say, and files OpenAI's answers in Model 1's memory.
    ===================================================================== */
 'use strict';
@@ -36,9 +35,9 @@ const PLANTS = {
   buckwheat: { name: 'Seacliff buckwheat', tag: 'Native',       tone: 'green' },
   other:     { name: 'Something else',     tag: 'Not iceplant', tone: 'yellow' }
 };
-const MB = { food: 52, plant: 40 };
+const MB = 40;   /* TinyCLIP, downloaded on the first scan */
 
-const S = { mode: 'food', photo: null, res: null, resMode: null, age: null, ageFrom: null, area: '', stream: null, token: 0,
+const S = { photo: null, res: null, age: null, ageFrom: null, area: '', stream: null, token: 0,
             oai: null };   /* oai: { state: 'asking'|'done'|'error', ans, cmp, m1, m1sure, applied, err } */
 const OAI = () => window.OpenAIScan;
 const oaiOn = () => !!(OAI() && OAI().oaiEnabled());
@@ -53,18 +52,12 @@ function show(id){
 /* the home page's promise has to stay true when OpenAI is on */
 function homeFine(){
   $('#homeFine').textContent = oaiOn()
-    ? 'Models run on your phone · OpenAI is on: plant photos also go to OpenAI'
+    ? 'Model 1 runs on your phone · OpenAI is on: photos also go to OpenAI'
     : 'Runs on your phone · photos are never uploaded';
-}
-function setMode(mode){
-  S.mode = mode;
-  $$('.modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
-  $('#camHint').textContent = mode === 'food' ? 'Fill the box with your food' : 'Get the whole plant patch in the box';
 }
 
 /* ---------------- camera ---------------- */
-async function openCamera(mode){
-  setMode(mode);
+async function openCamera(){
   show('camera');
   $('#camNone').hidden = true;
   if(S.stream) return;
@@ -93,7 +86,7 @@ function shoot(){
   const c = document.createElement('canvas');
   c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
   c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-  runScan(c.toDataURL('image/jpeg', 0.9), S.mode);
+  runScan(c.toDataURL('image/jpeg', 0.9));
 }
 /* as in Cam Plants: shrink big phone photos first; the models see 224px */
 function readPhoto(blob){
@@ -113,15 +106,14 @@ function readPhoto(blob){
 }
 
 /* ---------------- scanning ---------------- */
-async function runScan(dataUrl, mode){
+async function runScan(dataUrl){
   const token = ++S.token;
-  Object.assign(S, { photo: dataUrl, res: null, resMode: mode, age: null, ageFrom: null, oai: null });
+  Object.assign(S, { photo: dataUrl, res: null, age: null, ageFrom: null, oai: null });
   show('story');
-  renderDeck([scanningSlide(mode)]);
-  const model = mode === 'plant' ? window.PlantModel : window.FoodModel;
+  renderDeck([scanningSlide()]);
   let res;
   try{
-    res = await model.scan(dataUrl, p => {
+    res = await window.PlantModel.scan(dataUrl, p => {
       if(token !== S.token) return;
       const el = $('#pct');
       if(el) el.textContent = p >= 100 ? 'Looking at your photo…' : `Downloading the model… ${Math.round(p)}%`;
@@ -139,19 +131,14 @@ async function runScan(dataUrl, mode){
   else if(res.age){ S.ageFrom = 'closeup'; }
   renderResult();
   /* a photo Model 1 already remembers needs no OpenAI call (it can still be asked) */
-  if(mode === 'plant' && !res.taught && oaiOn()) askOpenAI();
+  if(!res.taught && oaiOn()) askOpenAI();
 }
 function renderResult(){
   const r = S.res;
-  if(S.resMode === 'plant'){
-    if(r.kind === 'notplant') return renderDeck([notPlantSlide(r)]);
-    if(r.cls === 'iceplant') return renderDeck([plantSlide(r), stepsSlide(), seedSlide(), gypsumSlide(), after60Slide()]);
-    if(r.cls === 'buckwheat') return renderDeck([plantSlide(r), butterflySlide()]);
-    return renderDeck([plantSlide(r)]);
-  }
-  if(r.kind === 'notfood') return renderDeck([notFoodSlide(r)]);
-  if(r.kind === 'unsure') return renderDeck([unsureSlide(r)]);
-  return renderDeck([foodSlide(r), nutritionSlide(r.food), goodBadSlide(r.food), rightSlide(r)]);
+  if(r.kind === 'notplant') return renderDeck([notPlantSlide(r)]);
+  if(r.cls === 'iceplant') return renderDeck([plantSlide(r), stepsSlide(), seedSlide(), gypsumSlide(), after60Slide()]);
+  if(r.cls === 'buckwheat') return renderDeck([plantSlide(r), butterflySlide()]);
+  return renderDeck([plantSlide(r)]);
 }
 
 /* ---------------- the deck ---------------- */
@@ -183,7 +170,6 @@ function go(delta){
   const to = Math.max(0, Math.min(n - 1, i + delta));
   deck.scrollTo({ left: to * deck.clientWidth, behavior: 'smooth' });
 }
-function goTo(i){ const deck = $('#deck'); deck.scrollTo({ left: i * deck.clientWidth, behavior: 'smooth' }); }
 
 /* ---------------- slide parts ---------------- */
 const photo = (src, cls) => `<div class="photo ${cls || ''}"><div class="frame"><img src="${esc(src)}" alt="Your photo"></div>
@@ -192,13 +178,13 @@ const doneRow = () => `<div class="done-row">
   <button class="chip solid" type="button" data-act="again">Scan again</button>
   <button class="chip" type="button" data-act="home">Home</button></div>`;
 
-function scanningSlide(mode){
+function scanningSlide(){
   return `<div class="slide scanning">
     ${photo(S.photo)}
-    <p class="status">Scanning your ${mode}…</p>
+    <p class="status">Scanning your plant…</p>
     <p class="pct" id="pct">Getting the model ready…</p>
-    <p class="note">The first ${mode} scan downloads its model (about ${MB[mode]} MB). After that it is quick and works offline.
-      ${mode === 'plant' && oaiOn() ? 'Scan with OpenAI is on, so this photo is also sent to OpenAI with your key.' : 'Your photo stays on this phone.'}</p>
+    <p class="note">The first scan downloads the model (about ${MB} MB). After that it is quick and works offline.
+      ${oaiOn() ? 'Scan with OpenAI is on, so this photo is also sent to OpenAI with your key.' : 'Your photo stays on this phone.'}</p>
   </div>`;
 }
 function errorSlide(e){
@@ -308,17 +294,15 @@ function notPlantSlide(r){
   return `<div class="slide">
     ${photo(S.photo)}
     <p class="big">That's not a plant</p>
-    ${r.looksLikeFood
-      ? `<p class="mid">Looks like <span class="green">food!</span></p>
-         <div class="done-row"><button class="chip solid" type="button" data-act="switch" data-mode="food">Scan it as food</button></div>`
-      : '<p class="small">Get closer, so the plant fills most of the photo.</p>'}
+    <p class="small">${r.looksLikeFood ? 'That looks like food. Cam Scan only scans plants.'
+      : 'Get closer, so the plant fills most of the photo.'}</p>
     ${oaiBox()}
     <div class="teach">${plantTeach('Or is it one of these?')}</div>
     ${doneRow()}
   </div>`;
 }
 
-/* ---------- OpenAI's answer (plant mode, optional) ---------- */
+/* ---------- OpenAI's answer (optional) ---------- */
 const OAI_TEACHABLE = ['iceplant', 'buckwheat', 'other'];
 function oaiBox(){ return `<div class="oai" id="oaiBox">${oaiInner()}</div>`; }
 function oaiInner(){
@@ -345,7 +329,7 @@ function oaiInner(){
 }
 function drawOai(){ const b = $('#oaiBox'); if(b) b.innerHTML = oaiInner(); }
 async function askOpenAI(){
-  if(!OAI() || !S.photo || !S.res || S.resMode !== 'plant') return;
+  if(!OAI() || !S.photo || !S.res) return;
   const token = S.token;
   S.oai = { state: 'asking' };
   drawOai();
@@ -389,7 +373,7 @@ function drawSettings(msg){
   $('#oaiOn').checked = !!O.oaiGet('on');
   $('#oaiTeach').checked = O.oaiTeaches();
   $('#oaiRemember').checked = has && O.oaiRemembered();
-  $('#oaiStatus').textContent = msg || (O.oaiEnabled() ? 'On: plant photos also go to OpenAI.'
+  $('#oaiStatus').textContent = msg || (O.oaiEnabled() ? 'On: photos also go to OpenAI.'
     : has ? 'Key saved, but scanning with OpenAI is off.' : 'Off. Nothing is sent to OpenAI.');
 }
 /* returns false when there is nothing to save */
@@ -407,108 +391,9 @@ async function testKey(){
   let msg;
   try{
     const r = await O.oaiReview(O.oaiTestImage());
-    msg = `Works: ${r.model || 'OpenAI'} answered "${r.label}".` + (O.oaiEnabled() ? '' : ' Tick "Scan plants with OpenAI" and Save to use it.');
+    msg = `Works: ${r.model || 'OpenAI'} answered "${r.label}".` + (O.oaiEnabled() ? '' : ' Tick "Scan with OpenAI" and Save to use it.');
   }catch(e){ msg = 'Test failed: ' + e.message; }
   drawSettings(msg);
-}
-
-/* ---------- food ---------- */
-function verdict(score){
-  if(score == null) return { word: 'No data', tone: 'yellow' };
-  if(score >= 7) return { word: 'Good', tone: 'green' };
-  if(score >= 5) return { word: 'Okay', tone: 'yellow' };
-  if(score >= 3) return { word: 'Treat', tone: 'red' };
-  return { word: 'Rarely', tone: 'red' };
-}
-function foodChips(list, skip){
-  return `<div class="chips">${list.filter(g => g.i !== skip).map(g =>
-    `<button class="chip" type="button" data-act="pick-food" data-i="${g.i}">${esc(g.name)}</button>`).join('')}</div>`;
-}
-function typeFood(){
-  return `<div class="calc"><label for="foodType">Not there? Type it</label>
-    <input id="foodType" list="foodList" placeholder="Pizza…" style="width:220px" autocomplete="off">
-    <datalist id="foodList">${(window.FOODS_ALL || []).map(f => `<option value="${esc(f.name)}">`).join('')}</datalist></div>`;
-}
-function foodSlide(r){
-  const f = r.food, v = verdict(f.score), n = f.n;
-  return `<div class="slide">
-    ${photo(S.photo)}
-    <p class="big">Food:</p>
-    <p class="big">${esc(f.name)}</p>
-    <p class="tag-word ${v.tone}">${v.word}</p>
-    <p class="big">Calories:</p>
-    <p class="big">${n ? n.kcal : '?'}</p>
-    ${n ? `<p class="sure">per ${esc(n.serving)}</p>` : ''}
-    <p class="sure">${esc(r.corrected ? 'Got it — I\'ll remember this photo'
-      : r.taught ? `You taught me this one (${pct(r.taught)} alike)`
-      : r.sure ? `${window.FoodModel.MODEL_NAME} · clear answer` : `${window.FoodModel.MODEL_NAME} · my best guess`)}</p>
-    <div class="teach"><button class="link-btn small" type="button" data-act="goto" data-to="3">Wrong?</button></div>
-  </div>`;
-}
-function nutritionSlide(f){
-  const n = f.n;
-  if(!n) return `<div class="slide">
-    <p class="huge">What's in it</p>
-    <p class="mid" style="margin-top:30px">No numbers for ${esc(f.name)} yet</p>
-    <p class="small">Cam Ai hasn't looked this one up. Check the packet, or try a closer photo.</p>
-  </div>`;
-  const rows = [['Calories', n.kcal, ''], ['Protein', n.protein, ' g'], ['Carbs', n.carbs, ' g'], ['Sugar', n.sugar, ' g'],
-                ['Fiber', n.fiber, ' g'], ['Fat', n.fat, ' g'], ['Saturated fat', n.sat, ' g'], ['Sodium', n.sodium, ' mg']];
-  const v = verdict(f.score);
-  return `<div class="slide">
-    <p class="huge">What's in it</p>
-    <p class="small">per ${esc(n.serving)}</p>
-    <table class="table nutri">${rows.filter(r => r[1] != null).map(([a, b, u]) => `<tr><td>${a}</td><td>${esc(b)}${u}</td></tr>`).join('')}</table>
-    <p class="score">Health score: <span class="${v.tone}">${f.score}</span> / 10</p>
-    <p class="note">Nutrition: USDA FoodData Central. Health score: Cam Ai's.</p>
-  </div>`;
-}
-function goodBadSlide(f){
-  const n = f.n;
-  const allergens = !n ? 'Unknown — check the label'
-    : n.allergenSource === 'curated' ? (n.allergens.length ? 'Contains ' + n.allergens.join(', ') : 'None of the major ones')
-    : 'Unknown — check the label';
-  const li = (a, none) => a && a.length ? a.map(x => `<li>${esc(x)}</li>`).join('') : `<li>${none}</li>`;
-  return `<div class="slide">
-    <p class="huge">The good<br>&amp; the bad</p>
-    <div class="pair">
-      <div class="box good"><h3 class="green">Good</h3><ul class="list">${li(f.plus, n ? 'Not much' : 'No data')}</ul></div>
-      <div class="box bad"><h3 class="red">Watch out</h3><ul class="list">${li(f.minus, n ? 'Nothing big' : 'No data')}</ul></div>
-      <div class="box meh"><h3 class="yellow">Allergens</h3><p class="small">${esc(allergens)}</p></div>
-    </div>
-  </div>`;
-}
-function rightSlide(r){
-  return `<div class="slide">
-    <p class="huge">Was I right?</p>
-    <p class="small">If not, tap what it really is.<br>I'll remember this photo.</p>
-    ${foodChips(r.guesses, r.food.i)}
-    ${typeFood()}
-    ${doneRow()}
-  </div>`;
-}
-function unsureSlide(r){
-  return `<div class="slide">
-    ${photo(S.photo)}
-    <p class="big">Not sure what food that is</p>
-    <p class="small">Is it one of these?</p>
-    ${foodChips(r.guesses.slice(0, 5))}
-    ${typeFood()}
-    ${doneRow()}
-  </div>`;
-}
-function notFoodSlide(r){
-  return `<div class="slide">
-    ${photo(S.photo)}
-    <p class="big">That doesn't look like food</p>
-    ${r.plant
-      ? `<p class="mid">Looks like a <span class="green">plant!</span></p>
-         <div class="done-row"><button class="chip solid" type="button" data-act="switch" data-mode="plant">Scan it as a plant</button></div>`
-      : `<p class="small">Looks more like ${esc(r.word)}.</p>`}
-    <p class="small" style="margin-top:16px">It is food? Pick it:</p>
-    ${foodChips(r.guesses.slice(0, 4))}
-    ${doneRow()}
-  </div>`;
 }
 
 /* ---------------- interactions ---------------- */
@@ -550,44 +435,34 @@ function teachPlant(cls){
   S.res = { ...S.res, kind: 'plant', cls, score: null, sure: true, taught: null, oaiTaught: false, corrected: true };
   renderResult();
 }
-function pickFood(i){
-  if(!S.res || !(i >= 0)) return;
-  window.FoodModel.teach(S.res.embed, i);
-  S.res = { ...S.res, kind: 'food', food: window.FoodModel.foodAt(i), sure: true, taught: null, corrected: true };
-  renderResult();
-}
 async function sample(){
   try{
     const blob = await fetch('assets/img/sample-iceplant.jpg').then(r => r.blob());
-    runScan(await readPhoto(blob), 'plant');
+    runScan(await readPhoto(blob));
   }catch(e){}
 }
 function memNote(){
-  const p = window.PlantModel.memory().length, f = window.FoodModel.memory().length;
-  $('#memNote').textContent = p + f ? `It remembers ${f} food and ${p} plant photo${p + f === 1 ? '' : 's'} on this phone.` : 'Nothing taught yet.';
+  const p = window.PlantModel.memory().length;
+  $('#memNote').textContent = p ? `It remembers ${p} plant photo${p === 1 ? '' : 's'} on this phone.` : 'Nothing taught yet.';
 }
 
 const ACTS = {
-  scan: b => openCamera(b.dataset.mode),
-  mode: b => setMode(b.dataset.mode),
+  scan: () => openCamera(),
   shoot,
   home: () => show('home'),
-  again: () => openCamera(S.resMode || S.mode),
-  retry: () => S.photo && runScan(S.photo, S.resMode || S.mode),
-  switch: b => runScan(S.photo, b.dataset.mode),
+  again: () => openCamera(),
+  retry: () => S.photo && runScan(S.photo),
   sample,
   about: () => { memNote(); show('about'); },
-  forget: () => { window.PlantModel.forget(); window.FoodModel.forget(); memNote(); },
+  forget: () => { window.PlantModel.forget(); memNote(); },
   prev: () => go(-1),
   next: () => go(1),
-  goto: b => goTo(+b.dataset.to),
   age: b => setAge(b.dataset.age),
   wrong: b => { const w = b.parentElement.querySelector('.wrong'); if(w) w.hidden = !w.hidden; },
   'teach-plant': b => teachPlant(b.dataset.cls),
   settings: () => show('settings'),
   'ask-oai': () => askOpenAI(),
-  'use-oai': () => useOpenAI('you'),
-  'pick-food': b => pickFood(+b.dataset.i)
+  'use-oai': () => useOpenAI('you')
 };
 
 function wire(){
@@ -599,18 +474,12 @@ function wire(){
     const f = e.target.files[0];
     e.target.value = '';
     if(!f) return;
-    try{ runScan(await readPhoto(f), S.mode); }catch(err){}
+    try{ runScan(await readPhoto(f)); }catch(err){}
   });
   let raf = 0;
   $('#deck').addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(onSlide); });
   document.addEventListener('input', e => {
     if(e.target.id === 'area'){ S.area = e.target.value; updateCalc(); }
-  });
-  document.addEventListener('change', e => {
-    if(e.target.id !== 'foodType') return;
-    const want = e.target.value.trim().toLowerCase();
-    const hit = (window.FOODS_ALL || []).find(f => f.name.toLowerCase() === want);
-    if(hit) pickFood(hit.i);
   });
   document.addEventListener('keydown', e => {
     if(!$('#story').classList.contains('active') || /input/i.test(e.target.tagName)) return;
@@ -621,19 +490,14 @@ function wire(){
   $$('[data-art]').forEach(el => el.innerHTML = window.ART[el.dataset.art]);
   $('#oaiForm').addEventListener('submit', e => {
     e.preventDefault();
-    if(saveSettings()) drawSettings(OAI().oaiEnabled() ? 'Saved. Plant photos now also go to OpenAI.' : 'Saved.');
+    if(saveSettings()) drawSettings(OAI().oaiEnabled() ? 'Saved. Photos now also go to OpenAI.' : 'Saved.');
   });
   $('#oaiTest').addEventListener('click', testKey);
   $('#oaiForget').addEventListener('click', () => { OAI().oaiForget(); drawSettings('Key forgotten. Nothing is sent to OpenAI.'); });
   homeFine();
-  /* the food list for "type it", sorted by name */
-  window.FoodModel.loadData().then(d => {
-    window.FOODS_ALL = d.foods.map((f, i) => ({ i, name: f.name })).sort((a, b) => a.name.localeCompare(b.name));
-  }).catch(() => {});
   window.PlantModel.loadHead().then(h => {
     $('#plantAcc').textContent = `Right on ${pct(h.heldOutAccuracy)} of ${h.heldOut} test photos from photographers it never saw.`;
   }).catch(() => {});
-  setMode('food');
   if('serviceWorker' in navigator && location.protocol === 'https:')
     navigator.serviceWorker.register('sw.js').catch(() => {});
 }
