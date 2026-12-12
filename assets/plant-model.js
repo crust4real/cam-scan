@@ -80,22 +80,33 @@ async function loadHead(){
    plant look like (assets/age-words.json, tools/age-bench.js). The best
    description in each band speaks for it. A flower close-up shows nothing
    about the plant's size, so "closeup" means it can't tell. */
-let AGE = null;
-async function loadAge(){
-  if(AGE) return AGE;
-  const res = await fetch('assets/age-words.json');
+/* age words per plant: ice plant in years-ish bands, seacliff buckwheat in
+   growth stages (see tools/age-bench.js) */
+const AGE_FILES = { iceplant: 'assets/age-words.json', buckwheat: 'assets/buckwheat-age-words.json' };
+const AGE = {};
+async function loadAge(cls = 'iceplant'){
+  if(AGE[cls]) return AGE[cls];
+  const res = await fetch(AGE_FILES[cls]);
   if(!res.ok) throw new Error('age words missing');
-  return (AGE = await res.json());
+  return (AGE[cls] = await res.json());
 }
+/* band: the best band, which may be "closeup" (size can't be seen);
+   guess: the best real stage, ignoring "closeup", so a close-up still gets a
+   rough age the screen can show as a guess */
 function estimateAge(embed, baked){
   const best = {};
   baked.band.forEach((b, i) => {
     const z = baked.scale * dot(embed, baked.vecs[i]);
     if(!(b in best) || z > best[b]) best[b] = z;
   });
-  const q = softmax(baked.bands.map(b => best[b]));
+  /* bias: a fixed handicap on a band that over-matches (buckwheat's "old") */
+  const bias = baked.bias || {};
+  const q = softmax(baked.bands.map(b => best[b] + (bias[b] || 0)));
   const ranked = baked.bands.map((b, i) => ({ band: b, score: q[i] })).sort((x, y) => y.score - x.score);
-  return { band: ranked[0].band, score: ranked[0].score, ranked };
+  const stages = ranked.filter(r => r.band !== 'closeup');
+  const rest = stages.reduce((t, r) => t + r.score, 0) || 1;
+  return { band: ranked[0].band, score: ranked[0].score, ranked,
+           guess: stages[0].band, guessScore: stages[0].score / rest };
 }
 
 let clipPromise = null, LIBRARY = null;
@@ -144,12 +155,12 @@ function memory(){
 }
 /* extra (Cam Scan): { age, by } — the ice plant's age band, and who taught
    it ('you' or 'openai'), so a recalled photo brings its age back too */
-const MEM_AGES = ['young', 'medium', 'old'];
+const MEM_AGES = { iceplant: ['young', 'medium', 'old'], buckwheat: ['young', 'grown', 'old'] };
 function teach(embed, cls, extra){
   const v = packVec(embed);
   const mem = memory().filter(m => m.v !== v);
   const e = { cls, v, at: Date.now() };
-  if(extra && cls === 'iceplant' && MEM_AGES.includes(extra.age)) e.age = extra.age;
+  if(extra && MEM_AGES[cls] && MEM_AGES[cls].includes(extra.age)) e.age = extra.age;
   if(extra && extra.by === 'openai') e.by = 'openai';
   mem.push(e);
   while(mem.length > MEM_MAX) mem.shift();
@@ -168,8 +179,9 @@ function recall(embed){
 function forget(){ try{ localStorage.removeItem(MEM_KEY); }catch(e){} }
 
 /* the age estimate never stops a scan: if its file is missing, there is no estimate */
-async function ageFor(embed){
-  try{ return estimateAge(embed, await loadAge()); }catch(e){ return null; }
+async function ageFor(embed, cls){
+  if(!AGE_FILES[cls]) return null;
+  try{ return estimateAge(embed, await loadAge(cls)); }catch(e){ return null; }
 }
 
 /* One scan, one answer object for the screen:
@@ -182,18 +194,18 @@ async function scan(dataUrl, onProgress){
   const ranked = scoreHead(head, seen.embed);
   const taught = recall(seen.embed);
   if(taught) return { kind: 'plant', cls: taught.cls, score: null, sure: true, taught: taught.sim, taughtBy: taught.by,
-                      taughtAge: taught.age, ranked, embed: seen.embed, age: await ageFor(seen.embed) };
+                      taughtAge: taught.age, ranked, embed: seen.embed, age: await ageFor(seen.embed, taught.cls) };
   if(seen.plant < PLANT_SURE)
     return { kind: 'notplant', looksLikeFood: seen.food > 0.5, plant: seen.plant, ranked, embed: seen.embed };
   const top = ranked[0];
   return { kind: 'plant', cls: top.cls, score: top.score, sure: top.score >= ANSWER_SURE, taught: null, ranked, embed: seen.embed,
-           age: await ageFor(seen.embed) };
+           age: await ageFor(seen.embed, top.cls) };
 }
 
 const api = { MODEL_NAME, LIB, CLIP_MODEL, DTYPE, PROMPT, PLANT_WORDS, OTHER_WORDS,
               PLANT_SURE, ANSWER_SURE, MEM_SURE, MEM_MAX, FOOD_WORD,
               scoreHead, plantShare, softmax, packVec, unpackVec, dot,
-              loadHead, look, scan, teach, recall, forget, memory, loadAge, estimateAge };
+              loadHead, look, scan, teach, recall, forget, memory, loadAge, estimateAge, ageFor };
 if(typeof module !== 'undefined' && module.exports) module.exports = api;
 else root.PlantModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

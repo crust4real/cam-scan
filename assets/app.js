@@ -24,11 +24,40 @@ const GYPSUM = [
   ['area',   'Per square feet', '0.2–0.4 lbs gypsum']
 ];
 const PER_SQFT = [0.2, 0.4];
-const AGES = [['young', 'Young'], ['medium', 'Medium'], ['old', 'Old']];
-/* Rough years for each band. "Under 1 year" follows from shoots growing more
-   than 1 m a year (Cal-IPC); the other two cut-offs are rough, not sourced. */
-const AGE_YEARS = { young: 'Under 1 year', medium: '1–3 years', old: '3+ years' };
-const AGE_WORD = { young: 'young', medium: 'medium age', old: 'old' };
+/* Ages per plant.
+   Ice plant: rough years. "Under 1 year" follows from shoots growing more than
+   1 m a year (Cal-IPC); the other two cut-offs are rough, not sourced.
+   Seacliff buckwheat: growth stages, not years: no source gives its age in
+   years. Full size is about 1-2 ft tall and 2 ft wide (Theodore Payne plant
+   database; Contra Costa Water-Wise). */
+const AGE_SETS = {
+  iceplant:  { chips: [['young', 'Young'], ['medium', 'Medium'], ['old', 'Old']],
+               show: { young: 'Under 1 year', medium: '1–3 years', old: '3+ years' },
+               word: { young: 'young', medium: 'medium age', old: 'old' }, whole: 'the whole patch' },
+  buckwheat: { chips: [['young', 'Young'], ['grown', 'Grown'], ['old', 'Old']],
+               show: { young: 'Young plant', grown: 'Full grown', old: 'Old & woody' },
+               word: { young: 'young', grown: 'full grown', old: 'old and woody' }, whole: 'the whole plant' }
+};
+const ageSet = () => (S.res && S.res.kind === 'plant' && AGE_SETS[S.res.cls]) || null;
+/* How to help a seacliff buckwheat at each stage.
+   young: Theodore Payne Foundation, "The First Year: Getting Plants Established".
+   grown, old: Contra Costa Water-Wise Gardening (Eriogonum parvifolium) and
+   Theodore Payne's plant database; "no fertilizer or compost" is Theodore Payne's
+   rule for all native plants. */
+const BUCKWHEAT_HELP = {
+  young: ['Water deep, not often: a long soak, then wait until the top 3–4 inches of soil are dry (often 7–10 days).',
+          'Tiny plants dry out faster: water when the top 1–2 inches are dry.',
+          'Don\'t let its roots dry out completely while it settles in. Shrubs take about a year.',
+          'No fertilizer or compost.',
+          'Mulch around it, but keep the mulch 2–3 inches away from the stems.'],
+  grown: ['Near the coast it needs almost nothing.',
+          'Inland, give it some summer water and afternoon shade.',
+          'Prune it once a year for fresh new growth.',
+          'No fertilizer or compost.'],
+  old:   ['Prune it once a year: it brings back new, vibrant growth.',
+          'Near the coast it needs almost nothing. Inland, some summer water and afternoon shade.',
+          'No fertilizer or compost.']
+};
 
 const PLANTS = {
   iceplant:  { name: 'Iceplant',           tag: 'Invasive',     tone: 'red' },
@@ -127,8 +156,7 @@ async function runScan(dataUrl){
   /* a remembered photo brings back its saved age; otherwise the photo's age
      estimate fills it in, and a close-up can't show it */
   if(res.taughtAge){ S.age = res.taughtAge; S.ageFrom = 'taught'; }
-  else if(res.age && res.age.band !== 'closeup'){ S.age = res.age.band; S.ageFrom = 'photo'; }
-  else if(res.age){ S.ageFrom = 'closeup'; }
+  else setEstimate(res.age);
   renderResult();
   /* a photo Model 1 already remembers needs no OpenAI call (it can still be asked) */
   if(!res.taught && oaiOn()) askOpenAI();
@@ -137,7 +165,7 @@ function renderResult(){
   const r = S.res;
   if(r.kind === 'notplant') return renderDeck([notPlantSlide(r)]);
   if(r.cls === 'iceplant') return renderDeck([plantSlide(r), stepsSlide(), seedSlide(), gypsumSlide(), after60Slide()]);
-  if(r.cls === 'buckwheat') return renderDeck([plantSlide(r), butterflySlide()]);
+  if(r.cls === 'buckwheat') return renderDeck([plantSlide(r), helpSlide(), butterflySlide()]);
   return renderDeck([plantSlide(r)]);
 }
 
@@ -212,6 +240,12 @@ function plantTeach(q){
     <button class="chip good" type="button" data-act="teach-plant" data-cls="buckwheat">Buckwheat</button>
     <button class="chip meh" type="button" data-act="teach-plant" data-cls="other">Something else</button></div>`;
 }
+function ageChips(){
+  const set = ageSet();
+  return set ? `<div class="age-row">${set.chips.map(([k, l]) =>
+    `<button class="chip${S.age === k ? ' on' : ''}" type="button" data-act="age" data-age="${k}">${l}</button>`).join('')}</div>` : '';
+}
+const ageShown = () => { const set = ageSet(); return (set && S.age && set.show[S.age]) || '?'; };
 function plantSlide(r){
   const p = PLANTS[r.cls];
   return `<div class="slide">
@@ -219,9 +253,9 @@ function plantSlide(r){
     <p class="big">Plant:</p>
     <p class="big">${esc(p.name)}</p>
     <p class="tag-word ${p.tone}">${esc(p.tag)}</p>
-    ${r.cls === 'iceplant' ? `<p class="big">Age:</p>
-      <p class="big" id="ageYears">${S.age ? AGE_YEARS[S.age] : '?'}</p>
-      <div class="age-row">${AGES.map(([k, l]) => `<button class="chip${S.age === k ? ' on' : ''}" type="button" data-act="age" data-age="${k}">${l}</button>`).join('')}</div>
+    ${AGE_SETS[r.cls] ? `<p class="big">Age:</p>
+      <p class="big" id="ageYears">${ageShown()}</p>
+      ${ageChips()}
       <p class="sure" id="ageNote">${ageNote()}</p>` : ''}
     ${r.cls === 'buckwheat' ? '<p class="mid">Leave it!</p>' : ''}
     ${r.cls === 'other' ? '<p class="small">Model 1 Plants only knows iceplant and seacliff buckwheat. Try a closer photo of the leaves.</p>' : ''}
@@ -280,6 +314,20 @@ function after60Slide(){
     ${doneRow()}
   </div>`;
 }
+function helpTips(){
+  const t = BUCKWHEAT_HELP[S.age];
+  return t ? t.map(x => `<li>${esc(x)}</li>`).join('') : '<li>Tap its age to see how to help it.</li>';
+}
+function helpSlide(){
+  return `<div class="slide">
+    <p class="huge">How to help it</p>
+    <p class="mid" id="helpAge">${ageShown() === '?' ? 'How old is it?' : ageShown()}</p>
+    ${ageChips()}
+    <ul class="help-list" id="helpTips">${helpTips()}</ul>
+    <p class="note">Young plants: Theodore Payne Foundation, <i>The First Year</i>. Grown and old: Contra Costa
+      Water-Wise Gardening and Theodore Payne's plant database. The age is a rough estimate: tap the right one.</p>
+  </div>`;
+}
 function butterflySlide(){
   return `<div class="slide">
     <p class="huge">This is <span class="green">good</span></p>
@@ -319,7 +367,7 @@ function oaiInner(){
   const canUse = !o.applied && OAI_TEACHABLE.includes(a.cls) && (c.plantDiffers || c.ageDiffers || c.ageNew || !o.m1sure);
   return `<div class="oai-card ${tone}">
     <p class="oai-head">OpenAI says</p>
-    <p class="oai-answer">${esc(a.label)}${a.age ? ' · ' + AGE_WORD[a.age] : ''}</p>
+    <p class="oai-answer">${esc(a.label)}${a.age && AGE_SETS[a.cls] ? ' · ' + AGE_SETS[a.cls].word[a.age] : ''}</p>
     <p class="oai-line">${pct(a.confidence)} sure · ${esc(c.text)}${c.plantDiffers ? ` (Model 1: ${esc(m1)})` : ''}</p>
     ${a.evidence ? `<p class="oai-why">${esc(a.evidence)}</p>` : ''}
     ${o.applied ? `<p class="oai-line">${o.applied === 'auto' ? 'Taught to Model 1 automatically' : 'Taught to Model 1'} — next time it answers this photo itself</p>`
@@ -349,14 +397,17 @@ async function askOpenAI(){
   drawOai();
 }
 /* Show OpenAI's answer and file it in Model 1's memory (plant + age). */
-function useOpenAI(how){
-  const o = S.oai;
+async function useOpenAI(how){
+  const o = S.oai, token = S.token;
   if(!o || !o.ans || !S.res || !OAI_TEACHABLE.includes(o.ans.cls)) return;
   const a = o.ans, changed = S.res.kind !== 'plant' || S.res.cls !== a.cls;
-  if(a.cls === 'iceplant' && a.age && S.ageFrom !== 'you'){ S.age = a.age; S.ageFrom = 'openai'; }
-  window.PlantModel.teach(S.res.embed, a.cls, { age: a.cls === 'iceplant' ? S.age : null, by: 'openai' });
   S.res = { ...S.res, kind: 'plant', cls: a.cls, sure: true, corrected: false, oaiTaught: true,
             oaiChanged: changed || !!S.res.oaiChanged };
+  /* OpenAI's age wins unless you set one for this same plant */
+  if(a.age && (changed || S.ageFrom !== 'you')){ S.age = a.age; S.ageFrom = 'openai'; }
+  else if(changed) await reAge();
+  if(token !== S.token) return;
+  window.PlantModel.teach(S.res.embed, a.cls, { age: S.age, by: 'openai' });
   o.applied = how;
   if(changed) return renderResult();
   drawAge(); drawOai();
@@ -402,8 +453,21 @@ function ageNote(){
   if(S.ageFrom === 'openai') return 'From OpenAI · tap to change';
   if(S.ageFrom === 'taught') return 'Remembered for this photo · tap to change';
   if(S.ageFrom === 'photo') return 'Estimated from the photo · tap to change';
-  if(S.ageFrom === 'closeup') return 'Can\'t tell from a close-up · photograph the whole patch, or tap one';
+  if(S.ageFrom === 'guess') return `Rough guess: it's a close-up · photograph ${(ageSet() || AGE_SETS.iceplant).whole}, or tap one`;
   return 'Tap one';
+}
+/* the photo's estimate: a clear stage, or on a close-up its best guess */
+function setEstimate(est){
+  if(!est){ S.age = null; S.ageFrom = null; return; }
+  if(est.band !== 'closeup'){ S.age = est.band; S.ageFrom = 'photo'; }
+  else{ S.age = est.guess; S.ageFrom = 'guess'; }
+}
+/* the plant changed (you or OpenAI corrected it): estimate the age again for
+   the new plant, unless you already set one that fits it */
+async function reAge(){
+  const set = ageSet();
+  if(!set || (S.ageFrom === 'you' && set.show[S.age])) return;
+  setEstimate(await window.PlantModel.ageFor(S.res.embed, S.res.cls));
 }
 function setAge(age){
   S.age = age;
@@ -411,15 +475,17 @@ function setAge(age){
   drawAge();
   /* a photo already in Model 1's memory keeps the age you set */
   const r = S.res;
-  if(r && r.kind === 'plant' && r.cls === 'iceplant' && (r.taught || r.corrected || r.oaiTaught))
-    window.PlantModel.teach(r.embed, 'iceplant', { age });
+  if(r && r.kind === 'plant' && AGE_SETS[r.cls] && (r.taught || r.corrected || r.oaiTaught))
+    window.PlantModel.teach(r.embed, r.cls, { age });
 }
 function drawAge(){
   $$('[data-act=age]').forEach(b => b.classList.toggle('on', b.dataset.age === S.age));
   $$('#gypsum tr').forEach(tr => tr.classList.toggle('on', tr.dataset.row === S.age));
-  const y = $('#ageYears'), n = $('#ageNote');
-  if(y) y.textContent = S.age ? AGE_YEARS[S.age] : '?';
+  const y = $('#ageYears'), n = $('#ageNote'), h = $('#helpTips'), ha = $('#helpAge');
+  if(y) y.textContent = ageShown();
   if(n) n.textContent = ageNote();
+  if(h) h.innerHTML = helpTips();
+  if(ha) ha.textContent = ageShown() === '?' ? 'How old is it?' : ageShown();
 }
 function updateCalc(){
   const out = $('#lbs');
@@ -429,10 +495,13 @@ function updateCalc(){
     ? `${+(a * PER_SQFT[0]).toFixed(1)}–${+(a * PER_SQFT[1]).toFixed(1)} lbs of gypsum`
     : 'Type your patch size';
 }
-function teachPlant(cls){
+async function teachPlant(cls){
   if(!S.res) return;
-  window.PlantModel.teach(S.res.embed, cls, { age: cls === 'iceplant' && S.ageFrom === 'you' ? S.age : null });
+  const token = S.token, changed = S.res.kind !== 'plant' || S.res.cls !== cls;
   S.res = { ...S.res, kind: 'plant', cls, score: null, sure: true, taught: null, oaiTaught: false, corrected: true };
+  if(changed) await reAge();
+  if(token !== S.token) return;
+  window.PlantModel.teach(S.res.embed, cls, { age: S.ageFrom === 'you' ? S.age : null });
   renderResult();
 }
 async function sample(){

@@ -250,3 +250,8 @@ a{ color:inherit; }
 .settings ul{ padding-left:18px; }
 .settings a{ color:var(--link); }
 .settings code{ font-size:13px; background:rgba(0,0,0,.2); padding:1px 4px; border-radius:4px; }
+
+/* How to help a seacliff buckwheat */
+.help-list{ list-style:none; margin:14px 0 0; padding:0; text-align:left; width:100%; font-size:26px; line-height:1.12; }
+.help-list li{ position:relative; padding-left:26px; margin:0 0 10px; }
+.help-list li::before{ content:''; position:absolute; left:4px; top:9px; width:12px; height:12px; border-radius:50%; background:var(--green); }

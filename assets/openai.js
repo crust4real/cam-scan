@@ -3,8 +3,9 @@
 
    From Cam Plants' OpenAI second opinion (CamPlants/assets/openai-vision.js),
    with two additions:
-   - it also answers the ice plant's age (young / medium / old / can't tell),
-     from the same visible signs the on-device estimate looks for;
+   - it also answers the plant's age, from the same visible signs the
+     on-device estimate looks for: ice plant young / medium / old, seacliff
+     buckwheat young / grown / old (growth stages), or can't tell;
    - its answer can TEACH Model 1 Plants: the photo's fingerprint is filed in
      Model 1's corrections memory with OpenAI's answer, so a close enough photo
      next time is answered on the phone, without OpenAI. That is the honest
@@ -34,7 +35,9 @@ const OAI_TO_CLASS = { iceplant: 'iceplant', seacliff_buckwheat: 'buckwheat', ot
                        not_a_plant: 'notplant', unsure: 'unsure' };
 const OAI_LABEL = { iceplant: 'Iceplant', seacliff_buckwheat: 'Seacliff buckwheat', other_plant: 'Something else',
                     not_a_plant: 'Not a plant', unsure: 'Not sure' };
-const OAI_AGES = ['young', 'medium', 'old', 'cant_tell'];
+const OAI_AGES = ['young', 'medium', 'grown', 'old', 'cant_tell'];
+/* the ages that mean something for each plant */
+const OAI_AGE_FOR = { iceplant: ['young', 'medium', 'old'], seacliff_buckwheat: ['young', 'grown', 'old'] };
 
 const OAI_INSTRUCTIONS = [
   'You identify plants in photos for a California coastal restoration app.',
@@ -51,7 +54,12 @@ const OAI_INSTRUCTIONS = [
   '- young: one small plant or a few runners with bare ground around it (its shoots grow over 1 m a year).',
   '- medium: a healthy carpet of leaves with no dead material showing.',
   '- old: a thick mat with dead brown leaves or stems underneath, a dying centre, or a whole slope covered.',
-  '- cant_tell: not iceplant, or a close-up that does not show how big the plant is.',
+  'If it is seacliff_buckwheat, judge its growth stage (age):',
+  '- young: a small plant, not yet full size, often with bare ground around it.',
+  '- grown: a full, dense, rounded shrub (full size is about 30-60 cm tall and 60 cm wide).',
+  '- old: woody and open, with many bare grey or dead stems.',
+  '- cant_tell: any other plant, or a close-up that does not show how big the plant is.',
+  'Never use medium for buckwheat or grown for iceplant.',
   'Judge only from what is visible. Prefer unsure and cant_tell over guessing.',
   'confidence is your probability (0 to 1) that your plant answer is correct.',
   'evidence: one or two short sentences naming the visible features you used.'
@@ -78,7 +86,7 @@ function oaiRequest(dataUrl, model){
     input: [
       { role: 'developer', content: [{ type: 'input_text', text: OAI_INSTRUCTIONS }] },
       { role: 'user', content: [
-        { type: 'input_text', text: 'Which of the five answers fits this photo, and how old does it look if it is iceplant?' },
+        { type: 'input_text', text: 'Which of the five answers fits this photo, and how old does it look if it is iceplant or seacliff buckwheat?' },
         { type: 'input_image', image_url: dataUrl, detail: 'auto' }
       ] }
     ],
@@ -103,8 +111,8 @@ function oaiParse(reply){
         try{ j = JSON.parse(c.text); }catch(e){ throw new Error('OpenAI\'s answer was not in the expected format.'); }
         if(!(j.plant in OAI_TO_CLASS)) throw new Error('OpenAI gave an answer outside the five allowed.');
         const conf = Math.max(0, Math.min(1, Number(j.confidence) || 0));
-        /* an age only means something for ice plant */
-        const age = j.plant === 'iceplant' && ['young', 'medium', 'old'].includes(j.age) ? j.age : null;
+        /* an age only means something for ice plant and buckwheat, each with its own words */
+        const age = (OAI_AGE_FOR[j.plant] || []).includes(j.age) ? j.age : null;
         return { plant: j.plant, cls: OAI_TO_CLASS[j.plant], label: OAI_LABEL[j.plant], age,
                  confidence: conf, evidence: String(j.evidence || '').slice(0, 400), model: reply.model || '' };
       }
@@ -118,7 +126,7 @@ function oaiParse(reply){
 function oaiCompare(m1, oai, m1age){
   if(oai.cls === 'unsure') return { agree: null, plantDiffers: false, ageDiffers: false, ageNew: false, text: 'OpenAI couldn\'t tell from this photo' };
   const plantDiffers = oai.cls !== m1;
-  const ageGiven = !plantDiffers && oai.cls === 'iceplant' && !!oai.age;
+  const ageGiven = !plantDiffers && !!oai.age;   /* parse only keeps an age that fits the plant */
   const ageDiffers = ageGiven && !!m1age && oai.age !== m1age;   /* both gave an age, and they differ */
   const ageNew = ageGiven && !m1age;                              /* only OpenAI could tell the age */
   return { agree: !plantDiffers, plantDiffers, ageDiffers, ageNew,
